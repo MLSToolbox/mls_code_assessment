@@ -79,13 +79,13 @@ def find_connected_groups(nodes: List[str], adjacency: dict) -> tuple:
             # Size 1: Check if it has a self-loop or really isolated?
             # Metric def: Isolated if R[i][j] is false for all j!=i.
             # In our adjacency dict, usually only relevant edges are added.
-            # If it's size 1, it's virtually always isolated in SCPP/FCPP context.
+            # If it's size 1, it's virtually always isolated in FCPP context.
             isolated.extend(comp_names)
-            
+
     # However, sometimes a group of size 1 IS valid if the graph had a self-connection?
     # No, typically irrelevant for cohesion.
-    # But wait: SCPP/FCPP logic says "Isolated" if not in connected_indices keys.
-    # Let's match exact SCPP/FCPP logic for consistency:
+    # But wait: FCPP logic says "Isolated" if not in connected_indices keys.
+    # Let's match exact FCPP logic for consistency:
     
     connected_indices = set(adjacency.keys()) | {x for v in adjacency.values() for x in v}
     groups = []

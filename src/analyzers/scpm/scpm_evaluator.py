@@ -76,7 +76,6 @@ class SCPMEvaluator:
         - n_disconnected_methods: comparison (">0", etc.)
         - shared_file_count: comparison (">0", etc.)
         - shared_variable_count: comparison (">0", etc.)
-        - shared_type: exact match ("class_attributes", "global_variables", etc.)
         """
         conditions = rule.get('conditions', {})
         
@@ -179,8 +178,14 @@ class SCPMEvaluator:
             'disconnected_methods_str': disconnected_methods_str,
             'shared_variable_count': metrics.get('shared_variable_count', 0),
             'shared_file_count': metrics.get('shared_file_count', 0),
+            'shared_library_call_count': metrics.get('shared_library_call_count', 0),
+            'shared_config_key_count': metrics.get('shared_config_key_count', 0),
+            'shared_data_column_count': metrics.get('shared_data_column_count', 0),
             'shared_vars_str': ', '.join(metrics.get('shared_vars', [])[:3]),  # Show first 3
-            'shared_files_str': ', '.join(metrics.get('shared_files', [])[:3])  # Show first 3
+            'shared_files_str': ', '.join(metrics.get('shared_files', [])[:3]),  # Show first 3
+            'shared_library_calls_str': ', '.join(metrics.get('shared_library_calls', [])[:3]),
+            'shared_config_keys_str': ', '.join(metrics.get('shared_config_keys', [])[:3]),
+            'shared_data_columns_str': ', '.join(metrics.get('shared_data_columns', [])[:3])
         }
         
         # Render templates

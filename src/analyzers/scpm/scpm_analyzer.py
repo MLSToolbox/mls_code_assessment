@@ -1,38 +1,48 @@
 import ast
 import os
 import json
-from typing import Dict, List, Set, Tuple, Optional, Any
+from typing import Dict, List, Set, FrozenSet, Tuple, Optional, Any
 
 from core.analysis_result import AnalysisResult
 from analyzers.base_analyzer import BaseAnalyzer
 from analyzers.scpm.scpm_evaluator import SCPMEvaluator
+from analyzers.pipeline.pipeline_schema import get_pipeline_schema
 from analyzers.common import (
     extract_methods,
     get_attribute_path,
     count_components,
     identify_disconnected_methods,
+    get_connected_pairs,
     is_likely_global_variable,
-    get_files_accessed
+    get_files_accessed,
+    build_import_map,
+    get_ml_library_calls,
+    get_config_keys_accessed,
+    get_data_columns_accessed
 )
 
 
 class SCPMAnalyzer(BaseAnalyzer):
     """
     Analyzer for SCPM (Structural Cohesion of Pipeline Modules) metric.
-    
-    Measures how much functions within a module share DATA or STRUCTURES:
-    - Variables: self.x (class attributes), module-level globals, constants
-    - Files: datasets (.csv, .parquet), models (.pkl, .h5), configs (.yaml, .json)
-    
-    Formula: SCPM = (2 * sum(P_ij)) / (n * (n-1))
-    where P_ij = 1 if functions i and j share at least one of the above.
-    
+
+    Implements LCC+_ML from the paper: for a module with n functions, a pair of
+    functions counts as connected if it belongs to at least one of 5 relation
+    sets, each closed transitively on its own before the union:
+    - M_v: share a class attribute / module-level variable
+    - M_f: access a common data/model file
+    - M_l: invoke the same function from a common ML library
+    - M_c: access the same configuration key / hyperparameter
+    - M_d: access the same data column / feature
+
+        SCPM(M) = |M_v ∪ M_f ∪ M_l ∪ M_c ∪ M_d| / (n * (n-1) / 2)
+
     Includes LCOM analysis to detect disconnected groups of methods.
     """
-    
+
     def __init__(self, session_id: str, local_path: str, context=None):
         super().__init__(session_id, local_path, context)
-        
+
         # ML-related file extensions for shared file detection
         self.ml_file_extensions = {
             # Data files
@@ -46,7 +56,18 @@ class SCPMAnalyzer(BaseAnalyzer):
             # Config files
             '.yaml', '.yml', '.ini', '.cfg', '.conf', '.toml'
         }
-        
+
+        # Known ML library roots for M_l, flattened from every pipeline stage's
+        # curated "imports" list (pipeline_stages.json) - the same catalog the
+        # rest of the project already uses as its single source of truth for
+        # "is this import ML-related", instead of hand-maintaining a second one.
+        schema = get_pipeline_schema()
+        self.ml_library_roots: Set[str] = {
+            imp.split('.')[0]
+            for stage_config in schema.stages.values()
+            for imp in stage_config.get('imports', [])
+        }
+
         # Initialize evaluator for rule-based diagnostics
         self.evaluator = SCPMEvaluator()
     
@@ -145,121 +166,147 @@ class SCPMAnalyzer(BaseAnalyzer):
            
         )
     
+    # Relation types that make up LCC+_ML, in the order they're evaluated.
+    # Each maps a name (used for the breakdown/evidence dict keys) to the method
+    # extracted per-method set for that relation - built fresh per file in
+    # _analyze_file since M_l/M_c/M_d depend on that file's own methods/imports.
+    _RELATION_TYPES = ('variables', 'files', 'library_calls', 'config', 'data_columns')
+
     def _analyze_file(self, tree: ast.Module, file_path: str) -> Dict:
         """
-        Analyze SCPM for a single file with enhanced detection and LCOM analysis.
-        
-        Detects structural connections through:
-        1. Class attributes (self.x)
-        2. Module-level global variables
-        3. Constants (UPPERCASE)
-        4. Shared file access (datasets, models, configs)
+        Analyze SCPM for a single file, implementing LCC+_ML (see class docstring).
+
+        Each of the 5 relation types is closed transitively on its own (methods
+        connected directly or indirectly through THAT type count as connected),
+        and only then are the 5 closed pair-sets unioned. This is deliberately
+        NOT the same as pooling all 5 types into one graph and closing that: if
+        A-B share a variable and B-C share a file (two different types), (A, C)
+        must NOT count as connected just because B bridges them - see
+        get_connected_pairs() in analyzers/common/lcom_analysis.py.
         """
         methods = self._extract_methods(tree)
         n_methods = len(methods)
-        
+
         if n_methods <= 1:
             return {
                 'scpm': None,
                 'n_methods': n_methods,
                 'n_possible_pairs': 0,
                 'n_shared_pairs': 0,
+                'shared_pairs': [],
                 'cohesion_level': 'not_applicable',
                 'n_components': 0,
+                'disconnected_methods': [],
+                'n_disconnected_methods': 0,
                 'shared_variable_count': 0,
                 'shared_file_count': 0,
+                'shared_library_call_count': 0,
+                'shared_config_key_count': 0,
+                'shared_data_column_count': 0,
                 'shared_vars': [],
                 'shared_files': [],
-                'shared_type': None
+                'shared_library_calls': [],
+                'shared_config_keys': [],
+                'shared_data_columns': [],
+                'breakdown': {
+                    'pairs_via_variables': 0,
+                    'pairs_via_files': 0,
+                    'pairs_via_library_calls': 0,
+                    'pairs_via_config': 0,
+                    'pairs_via_data_columns': 0,
+                }
             }
-            
-        # Get variables and files accessed by each method
-        method_vars = {}
-        method_files = {}
-        for name, node in methods.items():
-            method_vars[name] = self._get_variables_accessed(node)
-            method_files[name] = self._get_files_accessed(node)
-            
-        # Calculate pairs sharing variables OR files (union)
+
         method_names = list(methods.keys())
-        shared_pairs = 0
+        import_map = build_import_map(tree)
+
+        # Per-method sets for each of the 5 relation types.
+        method_items: Dict[str, Dict[str, Set[str]]] = {name: {} for name in self._RELATION_TYPES}
+        for name, node in methods.items():
+            method_items['variables'][name] = self._get_variables_accessed(node)
+            method_items['files'][name] = self._get_files_accessed(node)
+            method_items['library_calls'][name] = get_ml_library_calls(node, import_map, self.ml_library_roots)
+            method_items['config'][name] = get_config_keys_accessed(node)
+            method_items['data_columns'][name] = get_data_columns_accessed(node)
+
         total_pairs = (n_methods * (n_methods - 1)) // 2
-        
-        shared_pair_list = []
-        shared_via_vars = set()
-        shared_via_files = set()
-        all_shared_vars = set()
-        all_shared_files = set()
-        
-        # Build adjacency graph for LCOM analysis
-        adjacency = {method: set() for method in method_names}
-        
-        for i, method_a in enumerate(method_names):
-            for method_b in method_names[i+1:]:
-                vars_a = method_vars[method_a]
-                vars_b = method_vars[method_b]
-                files_a = method_files[method_a]
-                files_b = method_files[method_b]
-                
-                # Check if they share variables
-                shared_vars = vars_a & vars_b
-                # Check if they share files
-                shared_files = files_a & files_b
-                
-                # P_ij = 1 if they share at least one variable OR file
-                if shared_vars or shared_files:
-                    shared_pairs += 1
-                    shared_pair_list.append((method_a, method_b))
-                    
-                    # Add to adjacency graph (bidirectional)
-                    adjacency[method_a].add(method_b)
-                    adjacency[method_b].add(method_a)
-                    
-                    if shared_vars:
-                        shared_via_vars.add((method_a, method_b))
-                        all_shared_vars.update(shared_vars)
-                    if shared_files:
-                        shared_via_files.add((method_a, method_b))
-                        all_shared_files.update(shared_files)
-                    
-        scpm = shared_pairs / total_pairs if total_pairs > 0 else 0
-        
+
+        pairs_by_type: Dict[str, Set[FrozenSet[str]]] = {}
+        evidence_by_type: Dict[str, Set[str]] = {}
+
+        for relation_type in self._RELATION_TYPES:
+            items = method_items[relation_type]
+            direct_adjacency = {name: set() for name in method_names}
+            shared_items: Set[str] = set()
+
+            for i, method_a in enumerate(method_names):
+                for method_b in method_names[i + 1:]:
+                    shared = items[method_a] & items[method_b]
+                    if shared:
+                        direct_adjacency[method_a].add(method_b)
+                        direct_adjacency[method_b].add(method_a)
+                        shared_items.update(shared)
+
+            pairs_by_type[relation_type] = self._get_connected_pairs(direct_adjacency, method_names)
+            evidence_by_type[relation_type] = shared_items
+
+        # M_con = M_v ∪ M_f ∪ M_l ∪ M_c ∪ M_d
+        connected_pairs: Set[FrozenSet[str]] = set()
+        for pairs in pairs_by_type.values():
+            connected_pairs |= pairs
+
+        scpm = len(connected_pairs) / total_pairs if total_pairs > 0 else 0
+
+        # Reporting adjacency built directly from M_con, so "disconnected method"
+        # stays exactly M_all \ M_con as the paper defines it - consistent with
+        # the score instead of a separately-pooled direct-edge graph.
+        report_adjacency = {name: set() for name in method_names}
+        for pair in connected_pairs:
+            method_a, method_b = tuple(pair)
+            report_adjacency[method_a].add(method_b)
+            report_adjacency[method_b].add(method_a)
+
         # LCOM analysis: find disconnected components (excluding special methods)
         # Special methods like __init__ shouldn't count as separate structural groups
         regular_methods = [m for m in method_names if not self._is_special_method(m)]
-        n_components = self._count_components(adjacency, regular_methods) if regular_methods else 0
-        
+        n_components = self._count_components(report_adjacency, regular_methods) if regular_methods else 0
+
         # Identify completely disconnected methods (excluding special methods like __init__)
-        all_disconnected = self._identify_disconnected_methods(adjacency, method_names)
+        all_disconnected = self._identify_disconnected_methods(report_adjacency, method_names)
         disconnected_methods = [m for m in all_disconnected if not self._is_special_method(m)]
-        
-        # Determine type of sharing
-        shared_type = self._determine_shared_type(all_shared_vars, all_shared_files)
-        
+
         # Categorize cohesion level
         cohesion_level = self._categorize_cohesion(scpm)
-        
+
         file_result = {
             'scpm': round(scpm, 3),
             'n_methods': n_methods,
             'n_possible_pairs': total_pairs,
-            'n_shared_pairs': shared_pairs,
-            'shared_pairs': shared_pair_list,
+            'n_shared_pairs': len(connected_pairs),
+            'shared_pairs': [tuple(pair) for pair in connected_pairs],
             'cohesion_level': cohesion_level,
             'n_components': n_components,
-            'disconnected_methods': disconnected_methods,  # NEW: Methods with no connections
-            'n_disconnected_methods': len(disconnected_methods),  # NEW: Count
-            'shared_variable_count': len(all_shared_vars),
-            'shared_file_count': len(all_shared_files),
-            'shared_vars': sorted(list(all_shared_vars))[:10],  # Top 10 for reporting
-            'shared_files': sorted(list(all_shared_files))[:10],  # Top 10 for reporting
-            'shared_type': shared_type,
+            'disconnected_methods': disconnected_methods,
+            'n_disconnected_methods': len(disconnected_methods),
+            'shared_variable_count': len(evidence_by_type['variables']),
+            'shared_file_count': len(evidence_by_type['files']),
+            'shared_library_call_count': len(evidence_by_type['library_calls']),
+            'shared_config_key_count': len(evidence_by_type['config']),
+            'shared_data_column_count': len(evidence_by_type['data_columns']),
+            'shared_vars': sorted(evidence_by_type['variables'])[:10],
+            'shared_files': sorted(evidence_by_type['files'])[:10],
+            'shared_library_calls': sorted(evidence_by_type['library_calls'])[:10],
+            'shared_config_keys': sorted(evidence_by_type['config'])[:10],
+            'shared_data_columns': sorted(evidence_by_type['data_columns'])[:10],
             'breakdown': {
-                'pairs_via_variables': len(shared_via_vars),
-                'pairs_via_files': len(shared_via_files)
+                'pairs_via_variables': len(pairs_by_type['variables']),
+                'pairs_via_files': len(pairs_by_type['files']),
+                'pairs_via_library_calls': len(pairs_by_type['library_calls']),
+                'pairs_via_config': len(pairs_by_type['config']),
+                'pairs_via_data_columns': len(pairs_by_type['data_columns']),
             }
         }
-        
+
         return file_result
     
     def _count_components(self, adjacency: Dict[str, Set[str]], methods: List[str]) -> int:
@@ -269,57 +316,11 @@ class SCPMAnalyzer(BaseAnalyzer):
     def _identify_disconnected_methods(self, adjacency: Dict[str, Set[str]], methods: List[str]) -> List[str]:
         """Identify methods with no structural connections."""
         return identify_disconnected_methods(adjacency, methods)
-        """
-        Identify methods that are completely disconnected (share nothing with any other method).
-        
-        These are methods where adjacency[method] is empty (no edges in the graph).
-        
-        Args:
-            adjacency: Graph where adjacency[method_a] = {method_b, method_c, ...}
-            methods: List of all method names
-            
-        Returns:
-            List of method names that don't share data/files with any other method
-        """
-        disconnected = []
-        for method in methods:
-            if len(adjacency[method]) == 0:
-                disconnected.append(method)
-        return disconnected
-    
-    def _determine_shared_type(self, shared_vars: Set[str], shared_files: Set[str]) -> str:
-        """
-        Determine the predominant type of data sharing.
-        
-        Returns:
-            'class_attributes': Mostly self.x
-            'global_variables': Mostly module-level globals
-            'files': Mostly shared files
-            'mixed': Combination of types
-            None: No sharing detected
-        """
-        if not shared_vars and not shared_files:
-            return None
-        
-        # Count types
-        class_attrs = sum(1 for v in shared_vars if v.startswith('self.'))
-        global_vars = sum(1 for v in shared_vars if v.startswith('global.'))
-        files = len(shared_files)
-        
-        total = class_attrs + global_vars + files
-        if total == 0:
-            return None
-        
-        # Determine predominant type (>50%)
-        if class_attrs / total > 0.5:
-            return 'class_attributes'
-        elif global_vars / total > 0.5:
-            return 'global_variables'
-        elif files / total > 0.5:
-            return 'files'
-        else:
-            return 'mixed'
-    
+
+    def _get_connected_pairs(self, adjacency: Dict[str, Set[str]], methods: List[str]) -> Set[FrozenSet[str]]:
+        """Transitive closure of a single relation type's graph (see get_connected_pairs)."""
+        return get_connected_pairs(adjacency, methods)
+
     def _get_files_accessed(self, method_node: ast.FunctionDef) -> Set[str]:
         """Detect file paths accessed by the method."""
         return get_files_accessed(method_node)

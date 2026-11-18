@@ -18,7 +18,7 @@
         "n_methods": ">1",
         "n_disconnected_methods": ">0"
       },
-      "diagnosis_template": "The structural cohesion of the {module_name} module is very low (SCPM: {scpm:.2f}). The methods {disconnected_methods_str} do not share global variables, constants, attributes, datasets, models or configurations with any other method in the module.",
+      "diagnosis_template": "The structural cohesion of the {module_name} module is very low (SCPM: {scpm:.2f}). The methods {disconnected_methods_str} do not share global variables, constants, attributes, datasets, models, configurations, ML library calls or data columns with any other method in the module.",
       "recommendation_template": "If the methods {disconnected_methods_str} do not invoke (directly or indirectly) other methods within the same module (check FCPM metric for low functional cohesion), consider moving these methods to modules or classes that share related global variables, constants, attributes, datasets, models or configurations.",
       "severity": "high"
     },
@@ -50,7 +50,7 @@
         "cohesion_level": "low",
         "n_disconnected_methods": ">0"
       },
-      "diagnosis_template": "The structural cohesion of the {module_name} module is low (SCPM: {scpm:.2f}). The methods {disconnected_methods_str} do not share global variables, constants, attributes, datasets, models or configurations with any other method.",
+      "diagnosis_template": "The structural cohesion of the {module_name} module is low (SCPM: {scpm:.2f}). The methods {disconnected_methods_str} do not share global variables, constants, attributes, datasets, models, configurations, ML library calls or data columns with any other method.",
       "recommendation_template": "If the methods {disconnected_methods_str} also have low functional cohesion (check FCPM metric), consider moving them to related modules or refactoring to share common data structures.",
       "severity": "medium"
     },
@@ -92,26 +92,6 @@
       },
       "diagnosis_template": "The structural cohesion of the {module_name} module is medium (SCPM: {scpm:.2f}). There is moderate data sharing between methods.",
       "recommendation_template": "The module has acceptable structural cohesion. Consider minor refactoring to group methods that share more data structures together.",
-      "severity": "info"
-    },
-    {
-      "id": 10,
-      "conditions": {
-        "cohesion_level": "high",
-        "shared_type": "class_attributes"
-      },
-      "diagnosis_template": "The structural cohesion of the {module_name} module is high (SCPM: {scpm:.2f}). Methods are well-connected through class attributes.",
-      "recommendation_template": "Excellent - the module follows good OOP principles with methods operating on shared instance state (self.x).",
-      "severity": "info"
-    },
-    {
-      "id": 11,
-      "conditions": {
-        "cohesion_level": "high",
-        "shared_type": "global_variables"
-      },
-      "diagnosis_template": "The structural cohesion of the {module_name} module is high (SCPM: {scpm:.2f}). Functions are well-connected through module-level global variables.",
-      "recommendation_template": "Good - functions share common data through module-level variables. This is appropriate for functional/script-style code.",
       "severity": "info"
     },
     {

@@ -23,7 +23,6 @@ class Settings:
         "scpm",
         "fcpm",
         "ccpp",
-        "scpp",
         "fcpp"
     }
     
@@ -83,6 +82,5 @@ AnalyzerType = Literal[
     "scpm",
     "fcpm",
     "ccpp",
-    "scpp",
     "fcpp"
 ]

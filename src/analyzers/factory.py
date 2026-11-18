@@ -24,9 +24,8 @@ class AnalyzerFactory:
             from analyzers.scpm import SCPMAnalyzer
             from analyzers.fcpm import FCPMAnalyzer
             from analyzers.ccpp import CCPPAnalyzer
-            from analyzers.scpp import SCPPAnalyzer
             from analyzers.fcpp import FCPPAnalyzer
-            
+
             cls._analyzers = {
                 "pylint": PyLintAnalyzer,
                 "radon_cc": RadonCCAnalyzer,
@@ -38,7 +37,6 @@ class AnalyzerFactory:
                 "scpm": SCPMAnalyzer,
                 "fcpm": FCPMAnalyzer,
                 "ccpp": CCPPAnalyzer,
-                "scpp": SCPPAnalyzer,
                 "fcpp": FCPPAnalyzer,
             }
         return cls._analyzers

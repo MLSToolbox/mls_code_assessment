@@ -6,7 +6,7 @@
                 "isolated_nodes_count": ">0"
             },
             "diagnosis_template": "The package '{package_name}' has low functional cohesion (FCPP: {fcpp:.2f}). The modules/subpackages {{{isolated_nodes_str}}} do not invoke (directly or indirectly) functions of any other module in this package.",
-            "recommendation_template": "If these modules do not share data resources (check SCPP), consider moving them to a package more functionally related to them.",
+            "recommendation_template": "If these modules do not share data resources either, consider moving them to a package more functionally related to them.",
             "severity": "medium"
         },
         {

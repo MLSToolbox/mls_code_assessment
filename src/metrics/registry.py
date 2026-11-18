@@ -194,16 +194,27 @@ METRICS_REGISTRY = {
         metric_id="scpm",
         name="Structural Cohesion of Pipeline Modules",
         description=(
-            "Measures structural cohesion through shared variables and shared resource/file access inside modules."
+            "Implements LCC+_ML: measures whether a module's functions are actually related to "
+            "each other through 5 kinds of structural connection - shared variables/attributes, "
+            "shared data/model files, shared ML library calls, shared configuration keys, and "
+            "shared data columns/features."
         ),
         formula=(
-            "=== Raw Metric ===\n"
-            "raw_scpm = shared_pairs / possible_pairs\n\n"
+            "=== Formula ===\n"
+            "SCPM(M) = |M_v ∪ M_f ∪ M_l ∪ M_c ∪ M_d| / (n * (n-1) / 2)\n\n"
+            "=== Terms (pairs of functions connected by...) ===\n"
+            "- M_v: a shared class attribute or module-level variable\n"
+            "- M_f: a shared data/model file\n"
+            "- M_l: the same function from a common ML library\n"
+            "- M_c: the same configuration key / hyperparameter\n"
+            "- M_d: the same data column / feature\n\n"
             "=== API Score ===\n"
-            "score = average(raw_scpm_across_files) * 10\n\n"
+            "score = average(SCPM_across_files) * 10\n\n"
             "=== Notes ===\n"
-            "- raw_scpm is in [0, 1], API score is in [0, 10].\n"
-            "- Cohesion levels are computed from raw_scpm thresholds (0.8, 0.6, 0.4, 0.2)."
+            "- SCPM is in [0, 1], API score is in [0, 10].\n"
+            "- Each relation type is closed transitively on its own before the 5 sets are\n"
+            "  unioned - see analyzers/common/lcom_analysis.get_connected_pairs.\n"
+            "- Cohesion levels are computed from raw SCPM thresholds (0.8, 0.6, 0.4, 0.2)."
         ),
         ideal_range={"min": 0, "max": 10, "optimal": ">=8.0", "acceptable": "6.0-7.99", "warning": "<6.0"},
         interpretation={
@@ -278,32 +289,6 @@ METRICS_REGISTRY = {
             "https://en.wikipedia.org/wiki/Cohesion_(computer_science)",
             "https://en.wikipedia.org/wiki/Single-responsibility_principle"
         ],
-        category="cohesion"
-    ),
-    "scpp": MetricMetadata(
-        metric_id="scpp",
-        name="Structural Coupling Package Pipeline",
-        description=(
-            "Measures structural package cohesion based on shared resources across modules and subpackages."
-        ),
-        formula=(
-            "=== Raw Metric ===\n"
-            "raw_scpp = indirect_shared_pairs / total_pairs\n\n"
-            "=== API Score ===\n"
-            "score = average(raw_scpp_across_packages) * 10\n\n"
-            "=== Notes ===\n"
-            "- raw_scpp is in [0, 1], API score is in [0, 10].\n"
-            "- Indirect sharing through connected groups is counted."
-        ),
-        ideal_range={"min": 0, "max": 10, "optimal": ">=8.0", "acceptable": "6.0-7.99", "warning": "<6.0"},
-        interpretation={
-            "8.0-10.0": "Very high structural package cohesion.",
-            "6.0-7.99": "High structural package cohesion.",
-            "4.0-5.99": "Medium structural cohesion with some fragmentation.",
-            "2.0-3.99": "Low structural cohesion; fragmented package.",
-            "0.0-1.99": "Very low structural cohesion; mostly disconnected."
-        },
-        references=["https://en.wikipedia.org/wiki/Cohesion_(computer_science)"],
         category="cohesion"
     ),
     "fcpp": MetricMetadata(
