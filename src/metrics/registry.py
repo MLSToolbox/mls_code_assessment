@@ -86,18 +86,18 @@ METRICS_REGISTRY = {
         name="Conceptual Cohesion of Pipeline Modules",
         description=(
             "Evaluates whether each module keeps a focused ML pipeline responsibility, "
-            "using the CCP_i formula for software components (modules)."
+            "using the CCPM formula for software components (modules)."
         ),
         formula=(
             "=== Formula ===\n"
-            "CCP_m(C) = 5 - MP(C) - MS(C) - 2 * MPC(C)\n\n"
+            "CCPM(C) = 5 - MP(C) - MS(C) - 2 * MPC(C)\n\n"
             "=== Terms ===\n"
             "- MP(C) = 1 if the module spans multiple pipeline phases, else 0\n"
             "- MS(C) = 1 if the module spans multiple pipeline stages, else 0\n"
             "- MPC(C) = 1 if the module mixes ML pipeline code with non-pipeline code\n"
             "  (web API, UI, logs, utilities, ...), else 0\n\n"
             "=== Project Score ===\n"
-            "score = average(CCP_m level for scored files), on a 1-5 scale\n\n"
+            "score = average(CCPM level for scored files), on a 1-5 scale\n\n"
             "=== Notes ===\n"
             "- Files classified as non_ml_file or not_applicable (no pipeline stage\n"
             "  detected at all) are excluded from scoring.\n"
@@ -261,18 +261,18 @@ METRICS_REGISTRY = {
         name="Conceptual Cohesion of Pipeline Packages",
         description=(
             "Evaluates whether each package keeps a focused ML pipeline responsibility, "
-            "using the same CCP_i formula as CCPM, applied to packages instead of modules."
+            "using the same formula as CCPM, applied to packages instead of modules."
         ),
         formula=(
             "=== Formula ===\n"
-            "CCP_p(C) = 5 - MP(C) - MS(C) - 2 * MPC(C)\n\n"
+            "CCPP(C) = 5 - MP(C) - MS(C) - 2 * MPC(C)\n\n"
             "=== Terms (aggregated across the package's modules) ===\n"
             "- MP(C) = 1 if the package spans multiple pipeline phases, else 0\n"
             "- MS(C) = 1 if the package spans multiple pipeline stages, else 0\n"
             "- MPC(C) = 1 if the package contains a module outside the pipeline, or a\n"
             "  pipeline module that itself mixes in non-pipeline code, else 0\n\n"
             "=== Project Score ===\n"
-            "score = average(CCP_p level for scored packages), on a 1-5 scale\n\n"
+            "score = average(CCPP level for scored packages), on a 1-5 scale\n\n"
             "=== Notes ===\n"
             "- Packages with no pipeline stage detected in any of their modules\n"
             "  ('non_ml_package') are excluded from scoring."
