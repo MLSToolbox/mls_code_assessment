@@ -7,6 +7,7 @@ from core.analysis_result import AnalysisResult
 from analyzers.base_analyzer import BaseAnalyzer
 from analyzers.scpm.scpm_evaluator import SCPMEvaluator
 from analyzers.pipeline.pipeline_schema import get_pipeline_schema
+from config.settings import settings
 from analyzers.common import (
     extract_methods,
     get_attribute_path,
@@ -70,6 +71,13 @@ class SCPMAnalyzer(BaseAnalyzer):
 
         # Initialize evaluator for rule-based diagnostics
         self.evaluator = SCPMEvaluator()
+
+        # A function that only defines-and-returns a nested class (a class
+        # factory, e.g. a model builder) isn't itself a pipeline method -
+        # toggle in settings.ANALYZER_CONFIG['scpm'] without code changes.
+        self.exclude_class_factory_functions = settings.ANALYZER_CONFIG.get(
+            'scpm', {}
+        ).get('exclude_class_factory_functions', True)
     
     @property
     def analyzer_id(self) -> str:
@@ -171,6 +179,13 @@ class SCPMAnalyzer(BaseAnalyzer):
     # extracted per-method set for that relation - built fresh per file in
     # _analyze_file since M_l/M_c/M_d depend on that file's own methods/imports.
     _RELATION_TYPES = ('variables', 'files', 'library_calls', 'config', 'data_columns')
+    _RELATION_ABBREVIATIONS = {
+        'variables': 'MV',
+        'files': 'MF',
+        'library_calls': 'ML',
+        'config': 'MC',
+        'data_columns': 'MD',
+    }
 
     def _analyze_file(self, tree: ast.Module, file_path: str) -> Dict:
         """
@@ -194,6 +209,7 @@ class SCPMAnalyzer(BaseAnalyzer):
                 'n_possible_pairs': 0,
                 'n_shared_pairs': 0,
                 'shared_pairs': [],
+                'shared_pairs_relations': [],
                 'cohesion_level': 'not_applicable',
                 'n_components': 0,
                 'disconnected_methods': [],
@@ -214,6 +230,26 @@ class SCPMAnalyzer(BaseAnalyzer):
                     'pairs_via_library_calls': 0,
                     'pairs_via_config': 0,
                     'pairs_via_data_columns': 0,
+                },
+                'legacy': {
+                    'scpm': None,
+                    'n_methods': n_methods,
+                    'n_possible_pairs': 0,
+                    'n_shared_pairs': 0,
+                    'shared_pairs': [],
+                    'cohesion_level': 'not_applicable',
+                    'n_components': 0,
+                    'disconnected_methods': [],
+                    'n_disconnected_methods': 0,
+                    'shared_variable_count': 0,
+                    'shared_file_count': 0,
+                    'shared_vars': [],
+                    'shared_files': [],
+                    'shared_type': None,
+                    'breakdown': {
+                        'pairs_via_variables': 0,
+                        'pairs_via_files': 0,
+                    }
                 }
             }
 
@@ -278,12 +314,27 @@ class SCPMAnalyzer(BaseAnalyzer):
         # Categorize cohesion level
         cohesion_level = self._categorize_cohesion(scpm)
 
+        # Built together (not as two separate comprehensions over the same
+        # set) so shared_pairs[i] and shared_pairs_relations[i] always refer
+        # to the same pair - which relation type(s), out of the 5 unioned
+        # above, actually connect it.
+        shared_pairs_list: List[Tuple[str, str]] = []
+        shared_pairs_relations: List[List[str]] = []
+        for pair in connected_pairs:
+            shared_pairs_list.append(tuple(pair))
+            shared_pairs_relations.append([
+                self._RELATION_ABBREVIATIONS[relation_type]
+                for relation_type in self._RELATION_TYPES
+                if pair in pairs_by_type[relation_type]
+            ])
+
         file_result = {
             'scpm': round(scpm, 3),
             'n_methods': n_methods,
             'n_possible_pairs': total_pairs,
             'n_shared_pairs': len(connected_pairs),
-            'shared_pairs': [tuple(pair) for pair in connected_pairs],
+            'shared_pairs': shared_pairs_list,
+            'shared_pairs_relations': shared_pairs_relations,
             'cohesion_level': cohesion_level,
             'n_components': n_components,
             'disconnected_methods': disconnected_methods,
@@ -304,11 +355,109 @@ class SCPMAnalyzer(BaseAnalyzer):
                 'pairs_via_library_calls': len(pairs_by_type['library_calls']),
                 'pairs_via_config': len(pairs_by_type['config']),
                 'pairs_via_data_columns': len(pairs_by_type['data_columns']),
-            }
+            },
+            # Pre-rework SCPM, computed from the same per-method variable/file
+            # sets, so the Results UI can offer a "Compare with previous
+            # version" view. See _compute_legacy_scpm for what's different.
+            'legacy': self._compute_legacy_scpm(method_items, method_names, total_pairs)
         }
 
         return file_result
     
+    def _compute_legacy_scpm(
+        self,
+        method_items: Dict[str, Dict[str, Set[str]]],
+        method_names: List[str],
+        total_pairs: int
+    ) -> Dict:
+        """
+        Pre-rework SCPM: a pair counts as connected if it directly shares at
+        least one variable OR file - no per-type transitive closure, and
+        library calls/config keys/data columns aren't considered at all.
+        Kept side-by-side with the current LCC+_ML result (not used for the
+        module's actual score) purely so the Results UI can show a
+        before/after comparison for this rework.
+        """
+        method_vars = method_items['variables']
+        method_files = method_items['files']
+
+        shared_pairs = 0
+        shared_pair_list = []
+        shared_via_vars: Set[Tuple[str, str]] = set()
+        shared_via_files: Set[Tuple[str, str]] = set()
+        all_shared_vars: Set[str] = set()
+        all_shared_files: Set[str] = set()
+        adjacency = {name: set() for name in method_names}
+
+        for i, method_a in enumerate(method_names):
+            for method_b in method_names[i + 1:]:
+                shared_vars = method_vars[method_a] & method_vars[method_b]
+                shared_files = method_files[method_a] & method_files[method_b]
+
+                if shared_vars or shared_files:
+                    shared_pairs += 1
+                    shared_pair_list.append((method_a, method_b))
+                    adjacency[method_a].add(method_b)
+                    adjacency[method_b].add(method_a)
+
+                    if shared_vars:
+                        shared_via_vars.add((method_a, method_b))
+                        all_shared_vars.update(shared_vars)
+                    if shared_files:
+                        shared_via_files.add((method_a, method_b))
+                        all_shared_files.update(shared_files)
+
+        scpm = shared_pairs / total_pairs if total_pairs > 0 else 0
+
+        regular_methods = [m for m in method_names if not self._is_special_method(m)]
+        n_components = self._count_components(adjacency, regular_methods) if regular_methods else 0
+
+        all_disconnected = self._identify_disconnected_methods(adjacency, method_names)
+        disconnected_methods = [m for m in all_disconnected if not self._is_special_method(m)]
+
+        return {
+            'scpm': round(scpm, 3),
+            'n_methods': len(method_names),
+            'n_possible_pairs': total_pairs,
+            'n_shared_pairs': shared_pairs,
+            'shared_pairs': shared_pair_list,
+            'cohesion_level': self._categorize_cohesion(scpm),
+            'n_components': n_components,
+            'disconnected_methods': disconnected_methods,
+            'n_disconnected_methods': len(disconnected_methods),
+            'shared_variable_count': len(all_shared_vars),
+            'shared_file_count': len(all_shared_files),
+            'shared_vars': sorted(all_shared_vars)[:10],
+            'shared_files': sorted(all_shared_files)[:10],
+            'shared_type': self._determine_shared_type(all_shared_vars, all_shared_files),
+            'breakdown': {
+                'pairs_via_variables': len(shared_via_vars),
+                'pairs_via_files': len(shared_via_files)
+            }
+        }
+
+    def _determine_shared_type(self, shared_vars: Set[str], shared_files: Set[str]) -> Optional[str]:
+        """Predominant kind of sharing under the legacy (pre-LCC+_ML) SCPM algorithm."""
+        if not shared_vars and not shared_files:
+            return None
+
+        class_attrs = sum(1 for v in shared_vars if v.startswith('self.'))
+        global_vars = sum(1 for v in shared_vars if v.startswith('global.'))
+        files = len(shared_files)
+
+        total = class_attrs + global_vars + files
+        if total == 0:
+            return None
+
+        if class_attrs / total > 0.5:
+            return 'class_attributes'
+        elif global_vars / total > 0.5:
+            return 'global_variables'
+        elif files / total > 0.5:
+            return 'files'
+        else:
+            return 'mixed'
+
     def _count_components(self, adjacency: Dict[str, Set[str]], methods: List[str]) -> int:
         """Count disconnected components using DFS (LCOM analysis)."""
         return count_components(adjacency, methods)
@@ -327,7 +476,10 @@ class SCPMAnalyzer(BaseAnalyzer):
 
     def _extract_methods(self, tree: ast.Module) -> Dict[str, ast.FunctionDef]:
         """Extract all methods from the AST, with qualified names."""
-        return extract_methods(tree)
+        return extract_methods(
+            tree,
+            exclude_class_factory_functions=self.exclude_class_factory_functions
+        )
 
     def _get_variables_accessed(self, method_node: ast.FunctionDef) -> Set[str]:
         """Extract shared variables accessed in a method."""

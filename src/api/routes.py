@@ -40,6 +40,9 @@ def create_routes(app: Flask) -> Flask:
           "pipeline_overrides": {
             "file_stages": {"path/to/file.py": ["data_collection"]},
             "excluded_files": ["tests/", "docs/"]
+          },
+          "scpm_overrides": {
+            "exclude_class_factory_functions": true
           }
         }
         """

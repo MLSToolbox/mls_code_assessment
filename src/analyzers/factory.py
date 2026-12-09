@@ -22,9 +22,7 @@ class AnalyzerFactory:
             from analyzers.file_structure_analyzer import FileStructureAnalyzer
             from analyzers.ml_content import MLContentAnalyzer
             from analyzers.scpm import SCPMAnalyzer
-            from analyzers.fcpm import FCPMAnalyzer
             from analyzers.ccpp import CCPPAnalyzer
-            from analyzers.fcpp import FCPPAnalyzer
 
             cls._analyzers = {
                 "pylint": PyLintAnalyzer,
@@ -35,9 +33,7 @@ class AnalyzerFactory:
                 "file_structure": FileStructureAnalyzer,
                 "ml_content": MLContentAnalyzer,
                 "scpm": SCPMAnalyzer,
-                "fcpm": FCPMAnalyzer,
                 "ccpp": CCPPAnalyzer,
-                "fcpp": FCPPAnalyzer,
             }
         return cls._analyzers
     

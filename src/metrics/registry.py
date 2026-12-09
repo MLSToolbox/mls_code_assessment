@@ -86,18 +86,18 @@ METRICS_REGISTRY = {
         name="Conceptual Cohesion of Pipeline Modules",
         description=(
             "Evaluates whether each module keeps a focused ML pipeline responsibility, "
-            "using the CCPM formula for software components (modules)."
+            "using the CCPm formula for software components (modules)."
         ),
         formula=(
             "=== Formula ===\n"
-            "CCPM(C) = 5 - MP(C) - MS(C) - 2 * MPC(C)\n\n"
+            "CCPm(C) = 5 - MP(C) - MS(C) - 2 * MPC(C)\n\n"
             "=== Terms ===\n"
             "- MP(C) = 1 if the module spans multiple pipeline phases, else 0\n"
             "- MS(C) = 1 if the module spans multiple pipeline stages, else 0\n"
             "- MPC(C) = 1 if the module mixes ML pipeline code with non-pipeline code\n"
             "  (web API, UI, logs, utilities, ...), else 0\n\n"
             "=== Project Score ===\n"
-            "score = average(CCPM level for scored files), on a 1-5 scale\n\n"
+            "score = average(CCPm level for scored files), on a 1-5 scale\n\n"
             "=== Notes ===\n"
             "- Files classified as non_ml_file or not_applicable (no pipeline stage\n"
             "  detected at all) are excluded from scoring.\n"
@@ -195,26 +195,29 @@ METRICS_REGISTRY = {
         name="Structural Cohesion of Pipeline Modules",
         description=(
             "Implements LCC+_ML: measures whether a module's functions are actually related to "
-            "each other through 5 kinds of structural connection - shared variables/attributes, "
-            "shared data/model files, shared ML library calls, shared configuration keys, and "
-            "shared data columns/features."
+            "each other through 5 kinds of structural connection - shared variables or class "
+            "attributes; shared data or model files; shared ML library calls; shared "
+            "configuration keys; and shared data columns or features."
         ),
         formula=(
             "=== Formula ===\n"
-            "SCPM(M) = |M_v ∪ M_f ∪ M_l ∪ M_c ∪ M_d| / (n * (n-1) / 2)\n\n"
+            "SCPm(M) = |Mv ∪ Mf ∪ Ml ∪ Mc ∪ Md| / (n * (n-1) / 2)\n\n"
             "=== Terms (pairs of functions connected by...) ===\n"
-            "- M_v: a shared class attribute or module-level variable\n"
-            "- M_f: a shared data/model file\n"
-            "- M_l: the same function from a common ML library\n"
-            "- M_c: the same configuration key / hyperparameter\n"
-            "- M_d: the same data column / feature\n\n"
+            "- Mv: pair of methods that access the same class attribute or module-level variable\n"
+            "- Mf: pair of methods that access the same data or model file, i.e., both read the\n"
+            "  same file to load data or a model into memory\n"
+            "- Ml: pair of methods that invoke the same function from a common ML library\n"
+            "- Mc: pair of methods that use the same configuration key (e.g., a hyperparameter\n"
+            "  read via cfg['seed'] or args.lr)\n"
+            "- Md: pair of methods that access at least one common data column or feature (e.g.,\n"
+            "  df['age'])\n\n"
             "=== API Score ===\n"
-            "score = average(SCPM_across_files) * 10\n\n"
+            "score = average(SCPm_across_files) * 10\n\n"
             "=== Notes ===\n"
-            "- SCPM is in [0, 1], API score is in [0, 10].\n"
+            "- SCPm is in [0, 1], API score is in [0, 10].\n"
             "- Each relation type is closed transitively on its own before the 5 sets are\n"
             "  unioned - see analyzers/common/lcom_analysis.get_connected_pairs.\n"
-            "- Cohesion levels are computed from raw SCPM thresholds (0.8, 0.6, 0.4, 0.2)."
+            "- Cohesion levels are computed from raw SCPm thresholds (0.8, 0.6, 0.4, 0.2)."
         ),
         ideal_range={"min": 0, "max": 10, "optimal": ">=8.0", "acceptable": "6.0-7.99", "warning": "<6.0"},
         interpretation={
@@ -230,52 +233,26 @@ METRICS_REGISTRY = {
         ],
         category="cohesion"
     ),
-    "fcpm": MetricMetadata(
-        metric_id="fcpm",
-        name="Functional Cohesion of Pipeline Modules",
-        description=(
-            "Measures functional cohesion through direct and indirect invocation relationships between methods/functions."
-        ),
-        formula=(
-            "=== Raw Metric ===\n"
-            "raw_fcpm = connected_pairs / possible_pairs\n\n"
-            "=== API Score ===\n"
-            "score = average(raw_fcpm_across_files) * 10\n\n"
-            "=== Notes ===\n"
-            "- raw_fcpm is in [0, 1], API score is in [0, 10].\n"
-            "- Connection types include direct calls and shared-helper (indirect) links."
-        ),
-        ideal_range={"min": 0, "max": 10, "optimal": ">=8.0", "acceptable": "6.0-7.99", "warning": "<6.0"},
-        interpretation={
-            "8.0-10.0": "Very high functional cohesion.",
-            "6.0-7.99": "High functional cohesion.",
-            "4.0-5.99": "Medium functional cohesion.",
-            "2.0-3.99": "Low functional cohesion.",
-            "0.0-1.99": "Very low functional cohesion."
-        },
-        references=["https://en.wikipedia.org/wiki/Cohesion_(computer_science)"],
-        category="cohesion"
-    ),
     "ccpp": MetricMetadata(
         metric_id="ccpp",
         name="Conceptual Cohesion of Pipeline Packages",
         description=(
             "Evaluates whether each package keeps a focused ML pipeline responsibility, "
-            "using the same formula as CCPM, applied to packages instead of modules."
+            "using the same formula as CCPm, applied to packages instead of modules."
         ),
         formula=(
             "=== Formula ===\n"
-            "CCPP(C) = 5 - MP(C) - MS(C) - 2 * MPC(C)\n\n"
+            "CCPp(C) = 5 - MP(C) - MS(C) - 2 * MPC(C)\n\n"
             "=== Terms (aggregated across the package's modules) ===\n"
             "- MP(C) = 1 if the package spans multiple pipeline phases, else 0\n"
             "- MS(C) = 1 if the package spans multiple pipeline stages, else 0\n"
             "- MPC(C) = 1 if the package contains a module outside the pipeline, or a\n"
             "  pipeline module that itself mixes in non-pipeline code, else 0\n\n"
             "=== Project Score ===\n"
-            "score = average(CCPP level for scored packages), on a 1-5 scale\n\n"
+            "score = average(CCPp level for scored packages), on a 1-5 scale\n\n"
             "=== Notes ===\n"
             "- Packages with no pipeline stage detected in any of their modules\n"
-            "  ('non_ml_package') are excluded from scoring."
+            "  are excluded from scoring."
         ),
         ideal_range={"min": 1, "max": 5, "optimal": ">=4.5", "acceptable": "2.5-4.49", "warning": "<2.5"},
         interpretation={
@@ -291,32 +268,6 @@ METRICS_REGISTRY = {
         ],
         category="cohesion"
     ),
-    "fcpp": MetricMetadata(
-        metric_id="fcpp",
-        name="Functional Cohesion of Pipeline Packages",
-        description=(
-            "Measures functional package cohesion from cross-module invocation and dependency relationships."
-        ),
-        formula=(
-            "=== Raw Metric ===\n"
-            "raw_fcpp = connected_pairs / total_pairs\n\n"
-            "=== API Score ===\n"
-            "score = average(raw_fcpp_across_packages) * 10\n\n"
-            "=== Notes ===\n"
-            "- raw_fcpp is in [0, 1], API score is in [0, 10].\n"
-            "- Direct, indirect, and shared-dependency links contribute to connectivity."
-        ),
-        ideal_range={"min": 0, "max": 10, "optimal": ">=8.0", "acceptable": "6.0-7.99", "warning": "<6.0"},
-        interpretation={
-            "8.0-10.0": "Very high functional package cohesion.",
-            "6.0-7.99": "High functional cohesion.",
-            "4.0-5.99": "Medium cohesion with partial collaboration.",
-            "2.0-3.99": "Low functional cohesion; weak collaboration.",
-            "0.0-1.99": "Very low cohesion; package components are mostly isolated."
-        },
-        references=["https://en.wikipedia.org/wiki/Cohesion_(computer_science)"],
-        category="cohesion"
-    )
 }
 
 

@@ -257,13 +257,49 @@ class PipelineAnalyzer(BaseAnalyzer):
         filename = os.path.basename(filepath).lower()
         content_lower = content.lower()
 
+        # Filename detection: collect every (stage, pattern) match together with
+        # its character span in the filename first, instead of registering a
+        # match as soon as the pattern appears anywhere as a substring.
+        #
+        # A plain substring check lets a short, generic pattern (e.g. "test",
+        # which model_evaluation uses) match inside a longer, more specific
+        # compound name that another stage's pattern already claims in full
+        # (e.g. "train_test_split", a model_training pattern/keyword) or that
+        # is itself an exact-filename pattern for a different stage (e.g.
+        # feature_engineering's "categoric_boost_encoder_train"). That produced
+        # spurious extra stages for files like train_test_splitter.py, which is
+        # a single-responsibility file with no real evaluation logic.
+        #
+        # Fix: when two different stages' filename matches overlap, keep only
+        # the longer (more specific) one and drop the shorter match that is
+        # strictly contained within it. Matches that don't overlap, or that
+        # overlap with identical spans (e.g. "train" and "trainer" both
+        # legitimately matching the same text for two different stages), are
+        # left untouched.
+        filename_matches = []  # (stage, pattern, start, end)
+        for stage, config in self.config["stages"].items():
+            for pattern in config["filename_patterns"]:
+                idx = filename.find(pattern.lower())
+                if idx != -1:
+                    filename_matches.append((stage, pattern, idx, idx + len(pattern)))
+
+        suppressed = set()
+        for i, (stage_i, _, start_i, end_i) in enumerate(filename_matches):
+            span_i = end_i - start_i
+            for stage_j, _, start_j, end_j in filename_matches:
+                if stage_j == stage_i:
+                    continue
+                span_j = end_j - start_j
+                if start_j <= start_i and end_i <= end_j and span_j > span_i:
+                    suppressed.add(i)
+                    break
+
+        for i, (stage, pattern, _, _) in enumerate(filename_matches):
+            if i not in suppressed:
+                detected[stage].append(("filename", pattern))
+
         # Check each stage
         for stage, config in self.config["stages"].items():
-            # Filename detection
-            for pattern in config["filename_patterns"]:
-                if pattern.lower() in filename:
-                    detected[stage].append(("filename", pattern))
-
             # Keyword detection in code
             for keyword in config["keywords"]:
                 if keyword.lower() in content_lower:
