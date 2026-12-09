@@ -10,23 +10,13 @@
       "django",
       "fastapi",
       "streamlit",
-      "dash",
       "gradio",
-      "gui",
-      "window",
-      "button",
-      "label",
-      "entry",
       "tk.frame",
       "tkinter.frame",
       "qframe",
       "qwidget",
-      "widget",
-      "layout",
       "onclick",
       "mainloop",
-      "render",
-      "template",
       "route",
       "endpoint",
       "blueprint",
@@ -37,7 +27,9 @@
       "jsonify",
       "redirect",
       "url_for",
-      "render_template"
+      "render_template",
+      "getlogger",
+      "basicconfig"
     ],
     "imports": [
       "tkinter",
@@ -61,7 +53,14 @@
       "sanic",
       "starlette",
       "nicegui",
-      "reflex"
+      "reflex",
+      "logging",
+      "loguru",
+      "structlog",
+      "argparse",
+      "click",
+      "typer",
+      "smtplib"
     ]
   }
 }

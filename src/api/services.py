@@ -60,7 +60,21 @@ class UploadService:
             "pipeline", session.session_id, session.local_path
         )
         pipeline_result = pipeline_analyzer.analyze()
-        
+
+        # Detect non-ML content (GUI/web framework keywords and imports) per file,
+        # so the client can flag files that mix ML code with other concerns before
+        # the user runs the full analysis. This reuses MLContentAnalyzer's own
+        # detection logic/config rather than duplicating the keyword list here.
+        ml_content_analyzer = AnalyzerFactory.create_analyzer(
+            "ml_content", session.session_id, session.local_path
+        )
+        non_ml_keywords_found = {}
+        for py_file in ml_content_analyzer.context.get_all_python_files():
+            file_result = ml_content_analyzer.analyze_file(py_file)
+            if file_result["non_ml_keywords_found"]:
+                non_ml_keywords_found[py_file] = file_result["non_ml_keywords_found"]
+        pipeline_result.details["non_ml_keywords_found"] = non_ml_keywords_found
+
         # Save session metadata
         session.save_session(
             tree_structure=tree_structure,
@@ -119,7 +133,8 @@ class AnalysisService:
         has_pipeline_overrides = bool(
             analysis_request.pipeline_overrides and (
                 analysis_request.pipeline_overrides.file_stages or
-                analysis_request.pipeline_overrides.excluded_files
+                analysis_request.pipeline_overrides.excluded_files or
+                analysis_request.pipeline_overrides.mixed_content_overrides
             )
         )
 
@@ -136,11 +151,15 @@ class AnalysisService:
         
         # Create shared analysis context with (potentially overridden) pipeline metadata
         shared_context = AnalysisContext(
-            session_id, 
+            session_id,
             session.local_path,
             pipeline_metadata=pipeline_metadata,
             tree_metadata=tree_metadata,
-            manual_override_applied=has_pipeline_overrides
+            manual_override_applied=has_pipeline_overrides,
+            mixed_content_overrides=(
+                analysis_request.pipeline_overrides.mixed_content_overrides
+                if analysis_request.pipeline_overrides else None
+            )
         )
         pipeline_metadata = shared_context.get_pipeline_metadata() or pipeline_metadata
 
@@ -173,6 +192,12 @@ class AnalysisService:
                 analyzer = AnalyzerFactory.create_analyzer(
                     analyzer_type, session_id, session.local_path, shared_context
                 )
+
+                if analyzer_type == "scpm" and analysis_request.scpm_overrides:
+                    override = analysis_request.scpm_overrides.exclude_class_factory_functions
+                    if override is not None:
+                        analyzer.exclude_class_factory_functions = override
+
                 result = analyzer.analyze()
                 results[analyzer_type] = result
         

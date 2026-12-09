@@ -303,6 +303,9 @@ class MetricMetadata:
                 items.append(match.group(2).strip())
             elif self._is_bullet(line):
                 items.append(self._strip_bullet_prefix(line))
+            elif items:
+                # Wrapped continuation of the previous step, not a new one.
+                items[-1] = f"{items[-1]} {line}"
         return items
 
     def _parse_list(self, body: str) -> List[str]:
@@ -313,6 +316,9 @@ class MetricMetadata:
                 continue
             if self._is_bullet(line):
                 items.append(self._strip_bullet_prefix(line))
+            elif items:
+                # Wrapped continuation of the previous bullet, not a new one.
+                items[-1] = f"{items[-1]} {line}"
             else:
                 items.append(line)
         return items

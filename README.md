@@ -19,7 +19,7 @@ Sube código Python (ZIP o repositorio Git) y obtiene:
 Ejecuta analizadores sobre sesión existente:
 ```json
 {
-  "analyzers": ["pylint", "radon_cc", "pipeline", "fcpm"],
+  "analyzers": ["pylint", "radon_cc", "pipeline", "scpm"],
   "pipeline_overrides": {
     "file_stages": {"path/file.py": ["data_collection"]},
     "excluded_files": ["tests/"]
@@ -45,10 +45,8 @@ Excepción: si `analyzers` contiene solo `pipeline`, la ejecución puede continu
 - `pipeline` - Detección de etapas ML
 - `ccpm` - Cohesión Conceptual de Módulos Pipeline
 - `scpm` - Cohesión Estructural de Módulos Pipeline
-- `fcpm` - Cohesión Funcional de Módulos Pipeline
 - `ccpp` - Cohesión Conceptual de Paquetes Pipeline
 - `scpp` - Cohesión Estructural de Paquetes Pipeline
-- `fcpp` - Cohesión Funcional de Paquetes Pipeline
 - `file_structure` - Estructura de directorios
 - `ml_content` - Detección de contenido ML/no-ML
 

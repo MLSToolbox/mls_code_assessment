@@ -162,6 +162,141 @@ def get_files_accessed(method_node: ast.FunctionDef) -> Set[str]:
     return files
 
 
+def build_import_map(tree: ast.Module) -> Dict[str, str]:
+    """
+    Map each locally-bound import name to its fully qualified source path.
+
+    'from sklearn.ensemble import RandomForestClassifier' -> {'RandomForestClassifier': 'sklearn.ensemble.RandomForestClassifier'}
+    'import pandas as pd' -> {'pd': 'pandas'}
+    'import sklearn.ensemble' -> {'sklearn': 'sklearn'}  (bare "import a.b.c" only binds the top-level name)
+
+    Used to resolve bare call names (e.g. `train_test_split(...)`) back to their
+    source library for M_l (shared ML library calls) - see get_ml_library_calls.
+    """
+    import_map: Dict[str, str] = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                local_name = alias.asname or alias.name.split('.')[0]
+                import_map[local_name] = alias.name
+        elif isinstance(node, ast.ImportFrom):
+            module = node.module or ''
+            for alias in node.names:
+                local_name = alias.asname or alias.name
+                import_map[local_name] = f"{module}.{alias.name}" if module else alias.name
+    return import_map
+
+
+def get_ml_library_calls(
+    method_node: ast.FunctionDef,
+    import_map: Dict[str, str],
+    ml_library_roots: Set[str]
+) -> Set[str]:
+    """
+    M_l: pairs of functions invoking the same function from a common ML library.
+
+    Resolves each call in the method against import_map; keeps it only if the
+    resolved path's root library is a known ML library (sklearn, torch, ...).
+    The full resolved path (e.g. 'sklearn.model_selection.train_test_split') is
+    what gets compared between methods, not just the root library - the paper
+    says "invoking the SAME function", so two methods that both happen to use
+    sklearn for unrelated things should not count as connected.
+
+    Args:
+        method_node: AST FunctionDef node to analyze
+        import_map: result of build_import_map() for this file
+        ml_library_roots: known ML library root names (e.g. {'sklearn', 'torch'})
+
+    Returns:
+        Set of resolved call paths, restricted to known ML libraries
+    """
+    from analyzers.common.ast_utils import get_attribute_path
+
+    calls: Set[str] = set()
+    for node in ast.walk(method_node):
+        if not isinstance(node, ast.Call):
+            continue
+
+        func = node.func
+        resolved = None
+        if isinstance(func, ast.Name):
+            resolved = import_map.get(func.id)
+        elif isinstance(func, ast.Attribute):
+            path = get_attribute_path(func)
+            if path:
+                root = path.split('.')[0]
+                if root in import_map:
+                    resolved = import_map[root] + path[len(root):]
+                elif root in ml_library_roots:
+                    resolved = path
+
+        if resolved and resolved.split('.')[0] in ml_library_roots:
+            calls.add(resolved)
+
+    return calls
+
+
+# Variable-name heuristics for M_c/M_d. Both relation types look at the same AST
+# shape (var[<string literal>] or var.attr) and are told apart only by whether the
+# variable's name looks like a config/hyperparameter object or a data/dataset
+# object - the paper itself notes this distinction is heuristic. A name that
+# matches neither list counts as neither, which is more conservative than
+# guessing.
+CONFIG_LIKE_NAMES = {
+    'cfg', 'config', 'configs', 'conf', 'args', 'params', 'param',
+    'hyperparams', 'hyperparameters', 'settings', 'opts', 'options', 'hparams'
+}
+
+DATA_LIKE_NAMES = {
+    'df', 'data', 'dataset', 'datasets', 'frame', 'dataframe',
+    'X', 'y', 'X_train', 'X_test', 'X_val', 'y_train', 'y_test', 'y_val',
+    'train_df', 'test_df', 'val_df', 'train_data', 'test_data', 'val_data'
+}
+
+
+def _get_named_subscript_or_attribute_accesses(
+    method_node: ast.FunctionDef,
+    names_of_interest: Set[str]
+) -> Set[str]:
+    """
+    Shared AST walk for M_c/M_d: finds `var[<string literal>]` (Subscript) and
+    `var.attr` (Attribute) accesses where `var`'s name is in names_of_interest,
+    and returns them as "var.key" strings.
+    """
+    accesses: Set[str] = set()
+    for node in ast.walk(method_node):
+        if isinstance(node, ast.Subscript):
+            target = node.value
+            if not (isinstance(target, ast.Name) and target.id in names_of_interest):
+                continue
+            key_node = node.slice
+            # Python <3.9 wraps the subscript key in ast.Index; unwrap it.
+            if isinstance(key_node, ast.Index):
+                key_node = key_node.value
+            if isinstance(key_node, ast.Constant) and isinstance(key_node.value, str):
+                accesses.add(f"{target.id}.{key_node.value}")
+        elif isinstance(node, ast.Attribute):
+            if isinstance(node.value, ast.Name) and node.value.id in names_of_interest:
+                accesses.add(f"{node.value.id}.{node.attr}")
+    return accesses
+
+
+def get_config_keys_accessed(method_node: ast.FunctionDef) -> Set[str]:
+    """
+    M_c: pairs of functions that access at least one common configuration key
+    (e.g. a hyperparameter read via cfg["seed"] or args.lr).
+    """
+    return _get_named_subscript_or_attribute_accesses(method_node, CONFIG_LIKE_NAMES)
+
+
+def get_data_columns_accessed(method_node: ast.FunctionDef) -> Set[str]:
+    """
+    M_d: pairs of functions that access at least one common data column or
+    feature (e.g. df["age"]).
+    """
+    return _get_named_subscript_or_attribute_accesses(method_node, DATA_LIKE_NAMES)
+
+
 def get_method_calls(
     method_node: ast.FunctionDef,
     all_methods: Dict[str, ast.FunctionDef]
