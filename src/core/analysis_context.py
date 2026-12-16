@@ -1,9 +1,13 @@
 import ast
+import logging
 import os
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Set
 from analyzers.pipeline.pipeline_schema import get_pipeline_schema
 from analyzers.common.package_utils import transverse_tree_to_get_packages_and_files, extract_file_features
+
+logger = logging.getLogger(__name__)
+
 
 @dataclass
 class FileFeatures:
@@ -73,7 +77,7 @@ class AnalysisContext:
                 cache.source_code = self._read_file(normalized_path)
                 cache.ast_tree = ast.parse(cache.source_code, filename=normalized_path)
             except (SyntaxError, FileNotFoundError, UnicodeDecodeError) as e:
-                print(f"Warning: Could not parse {normalized_path}: {e}")
+                logger.warning("Could not parse %s: %s", normalized_path, e)
                 return None
 
         return cache.ast_tree
@@ -107,7 +111,7 @@ class AnalysisContext:
             try:
                 cache.source_code = self._read_file(normalized_path)
             except (FileNotFoundError, UnicodeDecodeError) as e:
-                print(f"Warning: Could not read {normalized_path}: {e}")
+                logger.warning("Could not read %s: %s", normalized_path, e)
                 return None
 
         return cache.source_code
