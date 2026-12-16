@@ -194,7 +194,7 @@ METRICS_REGISTRY = {
         metric_id="scpm",
         name="Structural Cohesion of Pipeline Modules",
         description=(
-            "Implements LCC+_ML: measures whether a module's functions are actually related to "
+            "Implements SCPm: measures whether a module's functions are actually related to "
             "each other through 5 kinds of structural connection - shared variables or class "
             "attributes; shared data or model files; shared ML library calls; shared "
             "configuration keys; and shared data columns or features."

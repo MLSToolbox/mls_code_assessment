@@ -250,7 +250,30 @@ CONFIG_LIKE_NAMES = {
 DATA_LIKE_NAMES = {
     'df', 'data', 'dataset', 'datasets', 'frame', 'dataframe',
     'X', 'y', 'X_train', 'X_test', 'X_val', 'y_train', 'y_test', 'y_val',
-    'train_df', 'test_df', 'val_df', 'train_data', 'test_data', 'val_data'
+    'train_df', 'test_df', 'val_df', 'train_data', 'test_data', 'val_data',
+    # Row/record-shaped data, as seen e.g. inside a DataFrame.apply(..., axis=1)
+    # callback or when iterating over a batch of domain records rather than a
+    # single all-purpose "df"/"data" object.
+    'row', 'rows', 'record', 'records', 'item', 'items', 'entry', 'entries',
+    'batch', 'table', 'series', 'book', 'books', 'trade', 'trades',
+}
+
+# pandas DataFrame/Series methods and properties accessed via `.attr` that are
+# not themselves data columns (e.g. `books.apply(...)`, `df.iloc[0]`). Without
+# this, `var.attr` accesses in DATA_LIKE_NAMES/CONFIG_LIKE_NAMES variables would
+# count every function that merely calls `.apply()`/`.iloc` on its data object
+# as "sharing a column" with every other such function.
+PANDAS_NON_COLUMN_ATTRIBUTES = {
+    'apply', 'applymap', 'map', 'agg', 'aggregate', 'groupby', 'merge', 'join',
+    'concat', 'append', 'pivot', 'pivot_table', 'melt', 'rename', 'astype',
+    'where', 'mask', 'query', 'sample', 'nlargest', 'nsmallest', 'cumsum',
+    'cumprod', 'rolling', 'expanding', 'resample',
+    'iloc', 'loc', 'at', 'iat', 'index', 'columns', 'values', 'dtypes', 'dtype',
+    'shape', 'size', 'ndim', 'empty', 'T',
+    'head', 'tail', 'copy', 'sort_index', 'sort_values', 'set_index',
+    'reset_index', 'dropna', 'fillna', 'drop', 'isna', 'isnull', 'notna',
+    'notnull', 'items', 'iterrows', 'itertuples', 'to_dict', 'to_csv',
+    'to_json', 'to_numpy',
 }
 
 
@@ -276,6 +299,8 @@ def _get_named_subscript_or_attribute_accesses(
             if isinstance(key_node, ast.Constant) and isinstance(key_node.value, str):
                 accesses.add(f"{target.id}.{key_node.value}")
         elif isinstance(node, ast.Attribute):
+            if node.attr in PANDAS_NON_COLUMN_ATTRIBUTES:
+                continue
             if isinstance(node.value, ast.Name) and node.value.id in names_of_interest:
                 accesses.add(f"{node.value.id}.{node.attr}")
     return accesses

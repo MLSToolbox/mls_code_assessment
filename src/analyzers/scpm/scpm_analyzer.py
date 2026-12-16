@@ -7,7 +7,6 @@ from core.analysis_result import AnalysisResult
 from analyzers.base_analyzer import BaseAnalyzer
 from analyzers.scpm.scpm_evaluator import SCPMEvaluator
 from analyzers.pipeline.pipeline_schema import get_pipeline_schema
-from config.settings import settings
 from analyzers.common import (
     extract_methods,
     get_attribute_path,
@@ -73,11 +72,9 @@ class SCPMAnalyzer(BaseAnalyzer):
         self.evaluator = SCPMEvaluator()
 
         # A function that only defines-and-returns a nested class (a class
-        # factory, e.g. a model builder) isn't itself a pipeline method -
-        # toggle in settings.ANALYZER_CONFIG['scpm'] without code changes.
-        self.exclude_class_factory_functions = settings.ANALYZER_CONFIG.get(
-            'scpm', {}
-        ).get('exclude_class_factory_functions', True)
+        # factory, e.g. a model builder) isn't itself a pipeline method, so
+        # it's always excluded from the method count used to build pairs.
+        self.exclude_class_factory_functions = True
     
     @property
     def analyzer_id(self) -> str:
