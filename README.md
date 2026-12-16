@@ -148,3 +148,12 @@ SESSION_BASE_PATH=/tmp/mls_sessions
 SESSION_TTL_MINUTES=60
 CLEANUP_INTERVAL_MINUTES=30
 ```
+
+## Tests
+
+```bash
+pip install -r requirements-dev.txt
+pytest
+```
+
+Cubre, por ahora, la lógica con más riesgo de bugs silenciosos: la fórmula CCP_i (`analyzers/common/ccp_calculator.py`), los grafos de cohesión de SCPM (`analyzers/common/lcom_analysis.py`), el matching de reglas compartido entre CCPM/CCPP (`analyzers/common/ccp_evaluator.py`), y la persistencia de sesiones (`session/session_storage.py`). Los analizadores que invocan herramientas externas (pylint, radon, git) no tienen tests todavía - necesitarían un enfoque de integración en vez de unitario.
