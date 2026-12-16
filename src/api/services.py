@@ -193,11 +193,6 @@ class AnalysisService:
                     analyzer_type, session_id, session.local_path, shared_context
                 )
 
-                if analyzer_type == "scpm" and analysis_request.scpm_overrides:
-                    override = analysis_request.scpm_overrides.exclude_class_factory_functions
-                    if override is not None:
-                        analyzer.exclude_class_factory_functions = override
-
                 result = analyzer.analyze()
                 results[analyzer_type] = result
         

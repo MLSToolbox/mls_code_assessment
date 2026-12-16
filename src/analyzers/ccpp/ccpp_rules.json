@@ -7,7 +7,7 @@
         "ms": false,
         "mpc": false
       },
-      "diagnosis": "Very High Cohesion. The {package_name} package (and its elements) focuses exclusively on one ML stage and does not contain non-ML content. (CCP = {ccp_level})",
+      "diagnosis": "Very High Cohesion. The {package_name} package (and its elements) focuses exclusively on one ML stage and does not contain non-ML content.",
       "recommendation": "Maintain and document the package as a reference model for future pipeline designs.",
       "severity": "info"
     },
@@ -18,7 +18,7 @@
         "ms": true,
         "mpc": false
       },
-      "diagnosis": "High Cohesion. The {package_name} package covers multiple ML stages within one phase and does not contain non-ML content. (CCP = {ccp_level})",
+      "diagnosis": "High Cohesion. The {package_name} package covers multiple ML stages within one phase and does not contain non-ML content.",
       "recommendation": "Maintain package structure if package size and conceptual clarity are well balanced; otherwise create sub-packages by stage.",
       "severity": "low"
     },
@@ -29,7 +29,7 @@
         "ms": true,
         "mpc": false
       },
-      "diagnosis": "Medium Cohesion. The {package_name} package includes several phases, all related to the pipeline. (CCP = {ccp_level})",
+      "diagnosis": "Medium Cohesion. The {package_name} package includes several phases, all related to the pipeline.",
       "recommendation": "Group by ML phase. Consolidate modules or sub-packages of the same phase in one sub-package. Maintain hierarchy if already organized by phase. Consider creating sub-packages by stage if the number of modules for a stage is or grows too large.",
       "severity": "medium"
     },
@@ -40,7 +40,7 @@
         "ms": false,
         "mpc": true
       },
-      "diagnosis": "Medium Cohesion. The {package_name} package focuses on one ML stage but includes some non-ML elements. (CCP = {ccp_level})",
+      "diagnosis": "Medium Cohesion. The {package_name} package focuses on one ML stage but includes some non-ML elements.",
       "recommendation": "Keep the ML stage isolated and move non-ML elements to another non-ML package, or reuse an existing sub-package if available.",
       "severity": "medium"
     },
@@ -51,7 +51,7 @@
         "ms": true,
         "mpc": true
       },
-      "diagnosis": "Low Cohesion. The {package_name} package belongs to a single ML phase but includes non-ML elements. (CCP = {ccp_level})",
+      "diagnosis": "Low Cohesion. The {package_name} package belongs to a single ML phase but includes non-ML elements.",
       "recommendation": "Separate non-ML content. Move non-ML content to another non-ML package. For large packages, consider creating sub-packages by stage if the number of modules for a stage is or grows too large.",
       "severity": "high"
     },
@@ -62,7 +62,7 @@
         "ms": true,
         "mpc": true
       },
-      "diagnosis": "Very Low Cohesion. The {package_name} package includes several ML phases and non-ML content. (CCP = {ccp_level})",
+      "diagnosis": "Very Low Cohesion. The {package_name} package includes several ML phases and non-ML content.",
       "recommendation": "Separate non-ML content and reorganize. Move non-ML content to another non-ML package. Consider creating sub-packages by phase if the number of modules for a phase is or grows too large. Also consider creating sub-packages by stage if the number of modules for a stage is or grows too large.",
       "severity": "critical"
     }
