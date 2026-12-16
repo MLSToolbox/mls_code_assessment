@@ -17,6 +17,7 @@ def create_app() -> Flask:
     """Create and configure Flask application."""
     app = Flask(__name__)
     app.config['DEBUG'] = settings.DEBUG
+    app.config['MAX_CONTENT_LENGTH'] = settings.MAX_UPLOAD_SIZE_BYTES
     
     app = setup_middleware(app)
     

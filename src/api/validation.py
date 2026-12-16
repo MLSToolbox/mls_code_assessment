@@ -1,5 +1,47 @@
+import ipaddress
+import socket
 from typing import Tuple, Union
+from urllib.parse import urlparse
+
 from core.exceptions import FileUploadError
+
+
+def _is_safe_git_host(git_url: str) -> bool:
+    """
+    Reject git URLs that resolve to a private, loopback, link-local, or
+    otherwise internal address, to stop this endpoint being used as an SSRF
+    vector (cloning from an internal UPC host or a cloud metadata address
+    instead of a public repository).
+
+    Note: this check resolves the hostname once at validation time; the
+    `git clone` subprocess resolves it again when it actually connects, so a
+    DNS-rebinding attacker could in principle swap the answer between the two
+    lookups. That residual risk is accepted here - fully closing it would
+    require pinning the resolved IP for the clone itself, which plain `git
+    clone` doesn't support.
+    """
+    hostname = urlparse(git_url).hostname
+    if not hostname:
+        return False
+
+    try:
+        addrinfos = socket.getaddrinfo(hostname, None)
+    except socket.gaierror:
+        return False
+
+    for _family, _type, _proto, _canonname, sockaddr in addrinfos:
+        ip = ipaddress.ip_address(sockaddr[0])
+        if (
+            ip.is_private
+            or ip.is_loopback
+            or ip.is_link_local
+            or ip.is_reserved
+            or ip.is_multicast
+            or ip.is_unspecified
+        ):
+            return False
+
+    return True
 
 
 def validate_upload(request) -> Tuple[str, Union[bytes, str]]:
@@ -56,7 +98,12 @@ def validate_upload(request) -> Tuple[str, Union[bytes, str]]:
         # Basic URL validation
         if not (git_url.startswith('http://') or git_url.startswith('https://')):
             raise FileUploadError("Git URL must start with 'http://' or 'https://'")
-        
+
+        if not _is_safe_git_host(git_url):
+            raise FileUploadError(
+                "Git URL could not be resolved or resolves to a private/internal address"
+            )
+
         return ("git", git_url)
 
 

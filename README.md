@@ -15,6 +15,11 @@ Sube código Python (ZIP o repositorio Git) y obtiene:
 - `git_url`: URL `http(s)` de repositorio Git terminada en `.git`
 - Enviar **solo uno** de los dos campos anteriores
 
+**Límites y validaciones de seguridad:**
+- Tamaño máximo de subida: `MAX_UPLOAD_SIZE_BYTES` (default 50 MB), rechazado por Flask antes de llegar a la lógica de la app.
+- ZIPs: entradas con rutas `..`/absolutas se rechazan (zip slip), y el tamaño total descomprimido no puede superar `MAX_ZIP_UNCOMPRESSED_SIZE_BYTES` (default 500 MB, protección contra zip bombs).
+- `git_url`: el host se resuelve y se rechaza si apunta a una dirección privada/loopback/link-local (protección SSRF, p. ej. contra `localhost`, rangos `10.0.0.0/8`, o el endpoint de metadata `169.254.169.254`).
+
 ### `POST /api/analyze/<session_id>`
 Ejecuta analizadores sobre sesión existente:
 ```json

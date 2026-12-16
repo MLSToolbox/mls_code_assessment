@@ -27,6 +27,15 @@ class Settings:
     # Session settings
     SESSION_BASE_PATH: str = os.getenv('SESSION_BASE_PATH', '/tmp/mls_sessions')
     SESSION_TTL_MINUTES: int = int(os.getenv('SESSION_TTL_MINUTES') or '60')
+
+    # Upload limits (untrusted input hardening)
+    # Compressed upload size accepted by Flask itself (413 before our code even runs).
+    MAX_UPLOAD_SIZE_BYTES: int = int(os.getenv('MAX_UPLOAD_SIZE_BYTES') or str(50 * 1024 * 1024))
+    # Total uncompressed size allowed when extracting a ZIP - guards against zip bombs
+    # (a small compressed file that expands to gigabytes on disk).
+    MAX_ZIP_UNCOMPRESSED_SIZE_BYTES: int = int(
+        os.getenv('MAX_ZIP_UNCOMPRESSED_SIZE_BYTES') or str(500 * 1024 * 1024)
+    )
     
     # Cleanup scheduler settings
     CLEANUP_INTERVAL_MINUTES: int = int(os.getenv('CLEANUP_INTERVAL_MINUTES') or '30')

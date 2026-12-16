@@ -3,7 +3,10 @@ import os
 import shutil
 import subprocess
 import tempfile
+import zipfile
 from typing import BinaryIO, Union
+
+from config.settings import settings
 from core.exceptions import SessionError
 
 logger = logging.getLogger(__name__)
@@ -43,18 +46,53 @@ class FileHandler:
         else:
             raise SessionError(f"Unknown source type: {source_type}")
     
+    def _validate_zip_safety(self, zip_path: str) -> None:
+        """
+        Reject a ZIP before it's ever extracted if it's unsafe:
+        - Path traversal / absolute-path entries (zip slip). Modern CPython's
+          zipfile already strips '..' segments on extraction, but silently
+          dropping entries is confusing; we fail loudly and explicitly instead
+          of relying on that as the only line of defense.
+        - Zip bombs: a small compressed file that expands to a huge amount of
+          data on disk.
+
+        Raises:
+            SessionError: If the archive is unsafe.
+        """
+        with zipfile.ZipFile(zip_path) as zf:
+            total_uncompressed = 0
+            for info in zf.infolist():
+                normalized = info.filename.replace('\\', '/')
+                if (
+                    normalized.startswith('/')
+                    or os.path.isabs(normalized)
+                    or any(part == '..' for part in normalized.split('/'))
+                ):
+                    raise SessionError(
+                        f"ZIP contains an unsafe path and was rejected: {info.filename}"
+                    )
+                total_uncompressed += info.file_size
+
+            if total_uncompressed > settings.MAX_ZIP_UNCOMPRESSED_SIZE_BYTES:
+                raise SessionError(
+                    "ZIP rejected: uncompressed size "
+                    f"({total_uncompressed} bytes) exceeds the "
+                    f"{settings.MAX_ZIP_UNCOMPRESSED_SIZE_BYTES} byte limit"
+                )
+
     def _create_from_zip(self, session_id: str, app_zip: bytes) -> str:
         """Create workspace and extract ZIP file."""
         workspace_path = os.path.join(self.base_path, session_id)
         workspace_path = os.path.abspath(workspace_path)
-        
+
         try:
             os.makedirs(workspace_path, exist_ok=True)
-            
+
             zip_path = os.path.join(workspace_path, 'temp.zip')
             with open(zip_path, 'wb') as f:
                 f.write(app_zip)
-            
+
+            self._validate_zip_safety(zip_path)
             shutil.unpack_archive(zip_path, workspace_path)
 
             os.remove(zip_path)
