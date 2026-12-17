@@ -1,18 +1,19 @@
 from typing import Dict, Optional, Any
 import os
-from ..base_evaluator import BaseEvaluator
+from analyzers.common import CCPEvaluatorBase
 
 
-class CCPPEvaluator(BaseEvaluator):
+class CCPPEvaluator(CCPEvaluatorBase):
     """
     Evaluator for CCPP (Conceptual Cohesion of Pipeline Packages) metrics.
 
     Mirrors CCPMEvaluator: matches the package's mp/ms/mpc binary
     indicators (already computed by CCPPAnalyzer via the shared
-    calculate_ccp()) against the 6-row rule table in ccpp_rules.json.
-    Packages with no CCP_i level ('non_ml_package') never match any rule,
-    the same way CCPM stays silent for non-ML files - there's nothing to
-    diagnose about conceptual cohesion without pipeline evidence.
+    calculate_ccp()) against the 6-row rule table in ccpp_rules.json,
+    via the matching logic shared in CCPEvaluatorBase. Packages with no
+    CCP_i level ('non_ml_package') never match any rule, the same way
+    CCPM stays silent for non-ML files - there's nothing to diagnose
+    about conceptual cohesion without pipeline evidence.
     """
 
     def __init__(self):
@@ -21,26 +22,6 @@ class CCPPEvaluator(BaseEvaluator):
             'ccpp_rules.json'
         )
         super().__init__(rules_path)
-
-    def _match_rule(self, metrics: Dict) -> Optional[Dict]:
-        mp = metrics.get('mp')
-        ms = metrics.get('ms')
-        mpc = metrics.get('mpc')
-
-        if mp is None or ms is None or mpc is None:
-            return None
-
-        for rule in self.rules:
-            conditions = rule['conditions']
-            if conditions['mp'] != mp:
-                continue
-            if conditions['ms'] != ms:
-                continue
-            if conditions['mpc'] != mpc:
-                continue
-            return rule
-
-        return None
 
     def evaluate_package(
         self,

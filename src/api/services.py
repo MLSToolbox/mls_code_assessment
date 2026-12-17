@@ -1,5 +1,7 @@
+import logging
+import time
 from typing import Dict, Any, Tuple, Union
-from datetime import datetime
+from datetime import datetime, timezone
 from werkzeug.datastructures import FileStorage
 from session.session_manager import SessionManager
 from session.session_storage import SessionStorage
@@ -11,6 +13,8 @@ from core.analysis_result import AnalysisResult
 from core.exceptions import SessionNotFoundError, ValidationError
 from metrics import get_metric_metadata
 import config.settings as config
+
+logger = logging.getLogger(__name__)
 
 
 class UploadService:
@@ -34,7 +38,8 @@ class UploadService:
             Exception: For other processing errors
         """
         source_type, content = upload_data
-        
+        start_time = time.time()
+
         # Create session with appropriate source
         if source_type == "zip":
             session = SessionManager(
@@ -81,7 +86,18 @@ class UploadService:
             auto_detected_pipeline=pipeline_result.details,
             ttl_minutes=config.settings.SESSION_TTL_MINUTES
         )
-        
+
+        logger.info(
+            "Upload processed: session=%s source=%s duration=%.2fs",
+            session.session_id, source_type, time.time() - start_time,
+            extra={
+                'session_id': session.session_id,
+                'source_type': source_type,
+                'duration_s': round(time.time() - start_time, 2),
+                'files_analyzed': pipeline_result.details.get('files_analyzed'),
+            }
+        )
+
         return {
             "session_id": session.session_id,
             "tree_structure": tree_structure,
@@ -109,10 +125,17 @@ class AnalysisService:
             SessionError: If session invalid
             AnalyzerError: For analysis errors
         """
+        start_time = time.time()
+        logger.info(
+            "Analysis requested: session=%s analyzers=%s",
+            session_id, analysis_request.analyzers,
+            extra={'session_id': session_id, 'analyzers': analysis_request.analyzers}
+        )
+
         # Validate session exists
         if not SessionStorage.exists(session_id, config.settings.SESSION_BASE_PATH):
             raise SessionNotFoundError(session_id)
-        
+
         # Load session
         session = SessionManager.load_session(
             session_id, 
@@ -141,6 +164,10 @@ class AnalysisService:
         # Apply pipeline overrides FIRST if they exist
         # This ensures all analyzers use the updated metadata
         if has_pipeline_overrides:
+            logger.info(
+                "Applying pipeline overrides for session=%s", session_id,
+                extra={'session_id': session_id}
+            )
             pipeline_analyzer = AnalyzerFactory.create_analyzer(
                 "pipeline", session_id, session.local_path, None
             )
@@ -204,9 +231,19 @@ class AnalysisService:
         
         # Save results to session
         session.save_analysis_results(serialized_results)
-        
+
+        logger.info(
+            "Analysis completed: session=%s duration=%.2fs",
+            session_id, time.time() - start_time,
+            extra={
+                'session_id': session_id,
+                'duration_s': round(time.time() - start_time, 2),
+                'analyzers': list(results.keys()),
+            }
+        )
+
         return {
             "session_id": session_id,
-            "timestamp": datetime.utcnow().isoformat() + "Z",
+            "timestamp": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
             "results": serialized_results
         }

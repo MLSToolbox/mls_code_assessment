@@ -1,6 +1,7 @@
 import json
 import os
-from datetime import datetime, timedelta, timezone 
+import shutil
+from datetime import datetime, timedelta, timezone
 from typing import Dict, Optional, Any
 
 
@@ -113,7 +114,20 @@ class SessionStorage:
             raise ValueError(f"Session {session_id} not found or expired")
         
         metadata["analysis_results"] = results
-        
+
         metadata_path = os.path.join(base_path, session_id, "metadata.json")
         with open(metadata_path, 'w', encoding='utf-8') as f:
             json.dump(metadata, f, indent=2)
+
+    @staticmethod
+    def delete_metadata(session_id: str, base_path: str) -> None:
+        """
+        Delete a session's metadata and workspace directory.
+
+        Args:
+            session_id: Unique session identifier
+            base_path: Base directory for sessions
+        """
+        session_dir = os.path.join(base_path, session_id)
+        if os.path.exists(session_dir):
+            shutil.rmtree(session_dir, ignore_errors=True)

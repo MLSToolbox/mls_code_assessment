@@ -1,11 +1,9 @@
 import os
 import shutil
 import uuid
-from typing import Dict, List, Optional, Any, Union
+from typing import Dict, List, Optional, Any
 
 from session.file_handler import FileHandler
-from analyzers.factory import AnalyzerFactory
-from core.analysis_result import AnalysisResult
 from core.exceptions import SessionError
 from session.session_storage import SessionStorage
 from core.analysis_context import AnalysisContext
@@ -110,38 +108,6 @@ class SessionManager:
         if self.local_path is None:
             self.local_path = self._setup_session()
         return self.local_path
-    
-    def run_analysis(self) -> Dict[str, AnalysisResult]:
-        """
-        Run all configured analyzers.
-        
-        Returns:
-            Dictionary mapping analyzer IDs to results
-        """
-        if not self.local_path:
-            self._setup_session()
-        
-        self.analysis_context = AnalysisContext(self.session_id, self.local_path)
-        
-        results = {}
-        
-        for analyzer_type in self.analyzer_types:
-            try:
-                analyzer = AnalyzerFactory.create_analyzer(
-                    analyzer_type,
-                    self.session_id,
-                    self.local_path,
-                    context=self.analysis_context
-                )
-                
-                result = analyzer.analyze()
-                results[analyzer.analyzer_id] = result
-                
-            except Exception as e:
-                print(f"Error running {analyzer_type}: {e}")
-                # Continue with other analyzers
-        
-        return results
     
     def save_session(
         self, 

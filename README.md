@@ -15,6 +15,11 @@ Sube código Python (ZIP o repositorio Git) y obtiene:
 - `git_url`: URL `http(s)` de repositorio Git terminada en `.git`
 - Enviar **solo uno** de los dos campos anteriores
 
+**Límites y validaciones de seguridad:**
+- Tamaño máximo de subida: `MAX_UPLOAD_SIZE_BYTES` (default 50 MB), rechazado por Flask antes de llegar a la lógica de la app.
+- ZIPs: entradas con rutas `..`/absolutas se rechazan (zip slip), y el tamaño total descomprimido no puede superar `MAX_ZIP_UNCOMPRESSED_SIZE_BYTES` (default 500 MB, protección contra zip bombs).
+- `git_url`: el host se resuelve y se rechaza si apunta a una dirección privada/loopback/link-local (protección SSRF, p. ej. contra `localhost`, rangos `10.0.0.0/8`, o el endpoint de metadata `169.254.169.254`).
+
 ### `POST /api/analyze/<session_id>`
 Ejecuta analizadores sobre sesión existente:
 ```json
@@ -148,3 +153,14 @@ SESSION_BASE_PATH=/tmp/mls_sessions
 SESSION_TTL_MINUTES=60
 CLEANUP_INTERVAL_MINUTES=30
 ```
+
+## Tests
+
+```bash
+pip install -r requirements-dev.txt
+pytest
+```
+
+Cubre la lógica con más riesgo de bugs silenciosos: la fórmula CCP_i (`analyzers/common/ccp_calculator.py`), los grafos de cohesión de SCPM (`analyzers/common/lcom_analysis.py`), el matching de reglas compartido entre CCPM/CCPP (`analyzers/common/ccp_evaluator.py`), la normalización/scope de pipeline (`analyzers/pipeline/pipeline_scope.py`), la persistencia de sesiones (`session/session_storage.py`), y el endurecimiento de entradas no confiables (`session/file_handler.py`, `api/validation.py`).
+
+Además, `tests/test_integration_api.py` corre un flujo end-to-end real: sube un proyecto ML sintético por `/api/upload` y ejecuta los 9 analizadores registrados (incluyendo pylint/radon vía subprocess) por `/api/analyze`, contra la app Flask real. Requiere `pylint`/`radon` instalados y accesibles en el PATH.
