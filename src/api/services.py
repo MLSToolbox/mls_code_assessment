@@ -1,7 +1,7 @@
 import logging
 import time
 from typing import Dict, Any, Tuple, Union
-from datetime import datetime
+from datetime import datetime, timezone
 from werkzeug.datastructures import FileStorage
 from session.session_manager import SessionManager
 from session.session_storage import SessionStorage
@@ -244,6 +244,6 @@ class AnalysisService:
 
         return {
             "session_id": session_id,
-            "timestamp": datetime.utcnow().isoformat() + "Z",
+            "timestamp": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
             "results": serialized_results
         }
