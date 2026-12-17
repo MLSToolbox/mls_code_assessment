@@ -161,4 +161,6 @@ pip install -r requirements-dev.txt
 pytest
 ```
 
-Cubre, por ahora, la lógica con más riesgo de bugs silenciosos: la fórmula CCP_i (`analyzers/common/ccp_calculator.py`), los grafos de cohesión de SCPM (`analyzers/common/lcom_analysis.py`), el matching de reglas compartido entre CCPM/CCPP (`analyzers/common/ccp_evaluator.py`), y la persistencia de sesiones (`session/session_storage.py`). Los analizadores que invocan herramientas externas (pylint, radon, git) no tienen tests todavía - necesitarían un enfoque de integración en vez de unitario.
+Cubre la lógica con más riesgo de bugs silenciosos: la fórmula CCP_i (`analyzers/common/ccp_calculator.py`), los grafos de cohesión de SCPM (`analyzers/common/lcom_analysis.py`), el matching de reglas compartido entre CCPM/CCPP (`analyzers/common/ccp_evaluator.py`), la normalización/scope de pipeline (`analyzers/pipeline/pipeline_scope.py`), la persistencia de sesiones (`session/session_storage.py`), y el endurecimiento de entradas no confiables (`session/file_handler.py`, `api/validation.py`).
+
+Además, `tests/test_integration_api.py` corre un flujo end-to-end real: sube un proyecto ML sintético por `/api/upload` y ejecuta los 9 analizadores registrados (incluyendo pylint/radon vía subprocess) por `/api/analyze`, contra la app Flask real. Requiere `pylint`/`radon` instalados y accesibles en el PATH.
