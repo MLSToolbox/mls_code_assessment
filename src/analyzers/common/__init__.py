@@ -19,6 +19,7 @@ from analyzers.common.variable_detection import (
 from analyzers.common.package_utils import  find_connected_groups,transverse_tree_to_get_packages_and_files
 from analyzers.common.ccp_calculator import calculate_ccp
 from analyzers.common.ccp_evaluator import CCPEvaluatorBase
+from analyzers.common.path_utils import normalize_file_path
 
 __all__ = [
     'extract_methods',
@@ -36,5 +37,6 @@ __all__ = [
     'find_connected_groups',
     'transverse_tree_to_get_packages_and_files',
     'calculate_ccp',
-    'CCPEvaluatorBase'
+    'CCPEvaluatorBase',
+    'normalize_file_path'
 ]
