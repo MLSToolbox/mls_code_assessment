@@ -1,5 +1,5 @@
 import os
-from typing import Literal, Set
+from typing import Set
 
 
 class Settings:
@@ -7,22 +7,26 @@ class Settings:
     HOST: str = os.getenv('HOST', '0.0.0.0')
     PORT: int = int(os.getenv('PORT', '5060'))
     DEBUG: bool = os.getenv('DEBUG', 'False').lower() == 'true'
-    
+
     # API settings
     API_PREFIX: str = '/api'
-    
-    # Valid analyzer types
-    VALID_ANALYZERS: Set[str] = {
-        "pylint",
-        "radon_cc",
-        "radon_mi",
-        "pipeline",
-        "ccpm",
-        "file_structure",
-        "ml_content",
-        "scpm",
-        "ccpp"
-    }
+
+    @property
+    def VALID_ANALYZERS(self) -> Set[str]:
+        """
+        Valid analyzer type names, derived from AnalyzerFactory itself so
+        this can never drift out of sync with the actual registered
+        analyzers (it previously had to be kept in sync by hand in two
+        places, and it was easy to forget one when adding/removing an
+        analyzer).
+
+        Imported locally, not at module level, to avoid a circular import:
+        analyzer modules (e.g. pylint_analyzer.py) import `settings` from
+        this same module, so AnalyzerFactory can't be imported until this
+        module has finished loading.
+        """
+        from analyzers.factory import AnalyzerFactory
+        return set(AnalyzerFactory.get_available_analyzers())
 
     # Session settings
     SESSION_BASE_PATH: str = os.getenv('SESSION_BASE_PATH', '/tmp/mls_sessions')
@@ -75,17 +79,3 @@ class Settings:
 
 # Global settings instance
 settings = Settings()
-
-
-# Type aliases for type hints
-AnalyzerType = Literal[
-    "pylint",
-    "radon_cc",
-    "radon_mi",
-    "pipeline",
-    "ccpm",
-    "file_structure",
-    "ml_content",
-    "scpm",
-    "ccpp"
-]
